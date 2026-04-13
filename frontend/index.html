@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Voice AI — Real-Time Conversation</title>
+<style>
+  /* ── Design: Refined Brutalist Terminal ── */
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;600&display=swap');
+
+  :root {
+    --bg:          #0a0a0f;
+    --surface:     #12121a;
+    --border:      #1e1e2e;
+    --accent:      #00d4aa;
+    --accent-dim:  #00d4aa33;
+    --danger:      #ff4466;
+    --warn:        #ffaa00;
+    --text:        #e8e8f0;
+    --text-muted:  #5a5a72;
+    --text-dim:    #2e2e45;
+    --user-bubble: #1a1a2e;
+    --ai-bubble:   #0d1a15;
+    --mono:        'IBM Plex Mono', monospace;
+    --sans:        'Space Grotesk', sans-serif;
+    --radius:      4px;
+    --glow:        0 0 20px rgba(0, 212, 170, 0.15);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    display: inline-block;
+    transition: all 0.3s;
+  }
+  .status-dot.connected    { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .status-dot.speaking     { background: var(--warn);   box-shadow: 0 0 8px var(--warn); animation: pulse 0.6s ease-in-out infinite alternate; }
+  .status-dot.ai-thinking  { background: var(--accent); animation: pulse 1s ease-in-out infinite alternate; }
+  .status-dot.error        { background: var(--danger); }
+
+  @keyframes pulse { from { opacity: 0.4; } to { opacity: 1; } }
+
+  .latency-display {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    display: flex;
+    gap: 10px;
+  }
+  .latency-val { color: var(--accent); }
+
+  /* ── Main Layout ── */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    overflow: hidden;
+  }
+
+  /* ── Conversation Feed ── */
+  #conversation {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 24px 28px;
+    gap: 12px;
+    scroll-behavior: smooth;
+  }
+
+  #conversation::-webkit-scrollbar { width: 4px; }
+  #conversation::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .msg {
+    max-width: 75%;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    font-size: 14px;
+    line-height: 1.6;
+    animation: slideIn 0.2s ease-out;
+    position: relative;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user {
+    background: var(--user-bubble);
+    border: 1px solid var(--border);
+    align-self: flex-end;
+    border-bottom-right-radius: 2px;
+  }
+
+  .msg.ai {
+    background: var(--ai-bubble);
+    border: 1px solid var(--accent-dim);
+    align-self: flex-start;
+    border-bottom-left-radius: 2px;
+  }
+
+  .msg-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .msg.user .msg-label { color: var(--text-muted); }
+  .msg.ai   .msg-label { color: var(--accent); }
+
+  .msg-text { color: var(--text); }
+
+  .msg.streaming .msg-text::after {
+    content: '▋';
+    animation: blink 0.7s step-end infinite;
+    color: var(--accent);
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .interrupted-badge {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--danger);
+    letter-spacing: 1px;
+    margin-top: 6px;
+    opacity: 0.7;
+  }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 12px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-align: center;
+    padding: 40px;
+  }
+
+  .empty-icon {
+    font-size: 48px;
+    opacity: 0.2;
+    margin-bottom: 8px;
+  }
+
+  /* ── Side Panel ── */
+  aside {
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-section {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .panel-title {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  /* ── Visualizer ── */
+  #visualizer {
+    width: 100%;
+    height: 60px;
+    border-radius: var(--radius);
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  /* ── VU Meter ── */
+  .vu-meter {
+    display: flex;
+    gap: 2px;
+    height: 24px;
+    align-items: flex-end;
+    margin-top: 8px;
+  }
+  .vu-bar {
+    flex: 1;
+    background: var(--border);
+    border-radius: 1px;
+    transition: height 0.05s linear, background 0.1s;
+    min-height: 2px;
+  }
+
+  /* ── Pipeline Status ── */
+  .pipeline-stages {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .stage {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 6px 8px;
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    transition: all 0.2s;
+  }
+
+  .stage.active {
+    color: var(--accent);
+    border-color: var(--accent-dim);
+    background: var(--accent-dim);
+  }
+
+  .stage.done {
+    color: var(--text-muted);
+    opacity: 0.5;
+  }
+
+  .stage-icon { width: 16px; text-align: center; }
+  .stage-time {
+    margin-left: auto;
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+  .stage.active .stage-time { color: var(--accent); }
+
+  /* ── Config ── */
+  .config-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .cfg-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+  }
+
+  .cfg-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .cfg-value {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    margin-top: 2px;
+  }
+
+  /* ── Log ── */
+  .log-feed {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    line-height: 1.5;
+  }
+
+  .log-feed::-webkit-scrollbar { width: 2px; }
+  .log-feed::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .log-entry {
+    color: var(--text-muted);
+    padding: 1px 0;
+    border-bottom: none;
+  }
+  .log-entry.info    { color: var(--text-muted); }
+  .log-entry.success { color: var(--accent); }
+  .log-entry.warn    { color: var(--warn); }
+  .log-entry.error   { color: var(--danger); }
+
+  /* ── Controls ── */
+  footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .ws-input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .ws-input:focus { border-color: var(--accent); }
+
+  .btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 10px 20px;
+    border-radius: var(--radius);
+    border: 1px solid;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-connect {
+    background: transparent;
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn-connect:hover { background: var(--accent-dim); }
+  .btn-connect:disabled { opacity: 0.3; cursor: default; }
+
+  .btn-mic {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+    font-weight: 700;
+    min-width: 100px;
+  }
+  .btn-mic:hover    { background: #00ffcc; border-color: #00ffcc; }
+  .btn-mic.active   { background: var(--danger); border-color: var(--danger); color: #fff; animation: micPulse 1s ease-in-out infinite alternate; }
+  .btn-mic:disabled { opacity: 0.3; cursor: default; }
+
+  @keyframes micPulse {
+    from { box-shadow: 0 0 0 0 rgba(255,68,102,0.4); }
+    to   { box-shadow: 0 0 0 10px rgba(255,68,102,0); }
+  }
+
+  .btn-interrupt {
+    background: transparent;
+    border-color: var(--danger);
+    color: var(--danger);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .btn-interrupt.visible { opacity: 1; pointer-events: all; }
+  .btn-interrupt:hover { background: rgba(255,68,102,0.1); }
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <div class="logo">◈ Voice AI</div>
+  <div class="status-bar">
+    <span id="status-dot" class="status-dot"></span>
+    <span id="status-text" style="font-size:11px">DISCONNECTED</span>
+    <div class="latency-display" id="latency-display" style="display:none">
+      <span>STT <span class="latency-val" id="lat-stt">—</span>ms</span>
+      <span>LLM <span class="latency-val" id="lat-llm">—</span>ms</span>
+      <span>TTS <span class="latency-val" id="lat-tts">—</span>ms</span>
+    </div>
+  </div>
+</header>
+
+<!-- ── Main ── -->
+<main>
+  <!-- Conversation -->
+  <div id="conversation">
+    <div class="empty-state" id="empty-state">
+      <div class="empty-icon">🎙</div>
+      <div>CONNECT AND SPEAK</div>
+      <div style="font-size:10px;opacity:0.5;margin-top:4px">Real-time voice conversation</div>
+    </div>
+  </div>
+
+  <!-- Side Panel -->
+  <aside>
+    <!-- Visualizer -->
+    <div class="panel-section">
+      <div class="panel-title">Audio Input</div>
+      <canvas id="visualizer"></canvas>
+      <div class="vu-meter" id="vu-meter">
+        <!-- bars injected by JS -->
+      </div>
+    </div>
+
+    <!-- Pipeline Status -->
+    <div class="panel-section">
+      <div class="panel-title">Pipeline</div>
+      <div class="pipeline-stages">
+        <div class="stage" id="stage-vad">
+          <span class="stage-icon">🎤</span> VAD
+          <span class="stage-time" id="time-vad">—</span>
+        </div>
+        <div class="stage" id="stage-stt">
+          <span class="stage-icon">📝</span> STT (Whisper)
+          <span class="stage-time" id="time-stt">—</span>
+        </div>
+        <div class="stage" id="stage-rag">
+          <span class="stage-icon">🔍</span> RAG Retrieval
+          <span class="stage-time" id="time-rag">—</span>
+        </div>
+        <div class="stage" id="stage-llm">
+          <span class="stage-icon">🧠</span> LLM Stream
+          <span class="stage-time" id="time-llm">—</span>
+        </div>
+        <div class="stage" id="stage-tts">
+          <span class="stage-icon">🔊</span> TTS Stream
+          <span class="stage-time" id="time-tts">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Config -->
+    <div class="panel-section">
+      <div class="panel-title">Config</div>
+      <div class="config-grid">
+        <div class="cfg-item">
+          <div class="cfg-label">Sample Rate</div>
+          <div class="cfg-value" id="cfg-sr">16kHz</div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-label">Silence Threshold</div>
+          <div class="cfg-value" id="cfg-vad">200 RMS</div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-label">Silence Window</div>
+          <div class="cfg-value" id="cfg-sil">700ms</div>
+        </div>
+        <div class="cfg-item">
+          <div class="cfg-label">Turn</div>
+          <div class="cfg-value" id="cfg-turn">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="panel-title" style="padding:10px 16px 0">Event Log</div>
+    <div class="log-feed" id="log-feed"></div>
+  </aside>
+</main>
+
+<!-- ── Footer Controls ── -->
+<footer>
+  <input class="ws-input" id="ws-url" type="text" value="ws://localhost:8765" placeholder="WebSocket URL" />
+  <button class="btn btn-connect" id="btn-connect">Connect</button>
+  <button class="btn btn-mic" id="btn-mic" disabled>Hold to Talk</button>
+  <button class="btn btn-interrupt" id="btn-interrupt">⚡ Interrupt</button>
+</footer>
+
+<script>
+// ─────────────────────────────────────────────
+//  VoiceClient — all state and logic
+// ─────────────────────────────────────────────
+class VoiceClient {
+  constructor() {
+    // DOM
+    this.$ = id => document.getElementById(id);
+    this.conversation = this.$('conversation');
+    this.emptyState   = this.$('empty-state');
+    this.logFeed      = this.$('log-feed');
+
+    // WebSocket
+    this.ws = null;
+
+    // Audio pipeline
+    this.audioCtx       = null;
+    this.micStream      = null;
+    this.processor      = null;
+    this.analyser       = null;
+    this.isCapturing    = false;
+
+    // Playback
+    this.playbackCtx    = null;
+    this.playQueue      = [];         // AudioBuffer[]
+    this.isPlaying      = false;
+    this.ttsChunks      = [];         // accumulate incoming PCM bytes
+    this.tts_sample_rate = 24000;     // OpenAI TTS PCM output rate
+    this.aiInterrupted  = false;
+
+    // State
+    this.sessionConfig  = {};
+    this.turnCount      = 0;
+    this.aiMsgEl        = null;        // current streaming AI bubble
+    this.stageTimers    = {};
+
+    // VAD mirroring on frontend (for visual feedback)
+    this.vad_active     = false;
+
+    // Latency tracking
+    this.lat = { stt_start: 0, llm_start: 0, tts_start: 0 };
+
+    this._buildVU();
+    this._initVisualizer();
+    this._bindUI();
+  }
+
+  // ── UI Bindings ──────────────────────────────
+  _bindUI() {
+    this.$('btn-connect').onclick = () => this.toggleConnect();
+
+    // Push-to-talk
+    const micBtn = this.$('btn-mic');
+    micBtn.addEventListener('mousedown',  e => { e.preventDefault(); this.startCapture(); });
+    micBtn.addEventListener('mouseup',    ()  => this.stopCapture());
+    micBtn.addEventListener('touchstart', e => { e.preventDefault(); this.startCapture(); });
+    micBtn.addEventListener('touchend',   ()  => this.stopCapture());
+
+    // Keyboard PTT
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space' && !e.repeat && this.ws?.readyState === WebSocket.OPEN && !this.isCapturing) {
+        e.preventDefault(); this.startCapture();
+      }
+    });
+    document.addEventListener('keyup', e => {
+      if (e.code === 'Space' && this.isCapturing) { e.preventDefault(); this.stopCapture(); }
+    });
+
+    this.$('btn-interrupt').onclick = () => this.sendInterrupt();
+  }
+
+  // ── Connection ───────────────────────────────
+  async toggleConnect() {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.disconnect();
+    } else {
+      await this.connect();
+    }
+  }
+
+  async connect() {
+    const url = this.$('ws-url').value.trim();
+    this.setStatus('connecting', 'CONNECTING…');
+    this.log('info', `Connecting to ${url}`);
+
+    try {
+      this.ws = new WebSocket(url);
+      this.ws.binaryType = 'arraybuffer';
+      this.ws.onopen    = () => this._onOpen();
+      this.ws.onmessage = e  => this._onMessage(e);
+      this.ws.onclose   = e  => this._onClose(e);
+      this.ws.onerror   = e  => this.log('error', 'WebSocket error');
+    } catch (err) {
+      this.log('error', `Connect failed: ${err.message}`);
+      this.setStatus('error', 'ERROR');
+    }
+  }
+
+  disconnect() {
+    this.stopCapture();
+    this.ws?.close();
+  }
+
+  _onOpen() {
+    this.setStatus('connected', 'CONNECTED');
+    this.$('btn-connect').textContent = 'Disconnect';
+    this.$('btn-mic').disabled = false;
+    this.log('success', 'WebSocket connected');
+    this._initPlayback();
+    this._startPing();
+  }
+
+  _onClose(e) {
+    this.setStatus('disconnected', 'DISCONNECTED');
+    this.$('btn-connect').textContent = 'Connect';
+    this.$('btn-mic').disabled = true;
+    this._showInterrupt(false);
+    this.log('warn', `Disconnected: ${e.code}`);
+    this.$('latency-display').style.display = 'none';
+  }
+
+  _onMessage(event) {
+    // Binary = PCM audio from TTS
+    if (event.data instanceof ArrayBuffer) {
+      this._handleTTSAudio(event.data);
+      return;
+    }
+    // JSON control message
+    let msg;
+    try { msg = JSON.parse(event.data); } catch { return; }
+    this._handleControl(msg);
+  }
+
+  _handleControl(msg) {
+    switch (msg.type) {
+      case 'connected':
+        this.sessionConfig = msg.config || {};
+        this.log('success', `Session ${msg.session_id}`);
+        this.$('cfg-sr').textContent  = `${(this.sessionConfig.sample_rate||16000)/1000}kHz`;
+        this.$('cfg-vad').textContent = `${this.sessionConfig.silence_threshold||200} RMS`;
+        this.$('cfg-sil').textContent = `${this.sessionConfig.silence_ms||700}ms`;
+        this.$('latency-display').style.display = 'flex';
+        break;
+
+      case 'vad_start':
+        this.vad_active = true;
+        this._stageActive('vad');
+        this.lat.stt_start = performance.now();
+        this.log('info', 'Utterance detected');
+        break;
+
+      case 'vad_end':
+        this.vad_active = false;
+        this._stageDone('vad');
+        this._stageActive('stt');
+        this.log('info', 'Utterance ended → STT');
+        break;
+
+      case 'transcript': {
+        const dt = Math.round(performance.now() - this.lat.stt_start);
+        this._stageDone('stt', `${dt}ms`);
+        this._stageActive('rag');
+        this.$('lat-stt').textContent = dt;
+        this.lat.llm_start = performance.now();
+        this._addUserMsg(msg.text);
+        this.log('success', `Transcript: "${msg.text.slice(0,40)}…"`);
+        setTimeout(() => { this._stageDone('rag'); this._stageActive('llm'); }, 80);
+        this.turnCount++;
+        this.$('cfg-turn').textContent = this.turnCount;
+        break;
+      }
+
+      case 'tts_start':
+        this.ttsChunks = [];
+        this.aiInterrupted = false;
+        if (!this.aiMsgEl) {
+          this.aiMsgEl = this._addAIMsg('', true);
+        }
+        const dtTTS = Math.round(performance.now() - this.lat.llm_start);
+        this._stageDone('llm', `${dtTTS}ms`);
+        this._stageActive('tts');
+        this.$('lat-llm').textContent = dtTTS;
+        this.lat.tts_start = performance.now();
+        this._showInterrupt(true);
+        this.setStatus('ai-thinking', 'AI SPEAKING');
+        break;
+
+      case 'tts_end':
+        this._flushTTSChunk();
+        this._stageDone('tts', `${Math.round(performance.now()-this.lat.tts_start)}ms`);
+        this.$('lat-tts').textContent = Math.round(performance.now()-this.lat.tts_start);
+        if (this.aiMsgEl) {
+          this.aiMsgEl.classList.remove('streaming');
+          this.aiMsgEl = null;
+        }
+        this._showInterrupt(false);
+        this.setStatus('connected', 'CONNECTED');
+        break;
+
+      case 'interrupted':
+        this.aiInterrupted = true;
+        this._stopPlayback();
+        if (this.aiMsgEl) {
+          const badge = document.createElement('div');
+          badge.className = 'interrupted-badge';
+          badge.textContent = '⚡ interrupted';
+          this.aiMsgEl.appendChild(badge);
+          this.aiMsgEl.classList.remove('streaming');
+          this.aiMsgEl = null;
+        }
+        this._showInterrupt(false);
+        this._allStagesDone();
+        this.setStatus('connected', 'CONNECTED');
+        this.log('warn', 'AI interrupted');
+        break;
+
+      case 'pipeline_done':
+        this.setStatus('connected', 'CONNECTED');
+        this._showInterrupt(false);
+        break;
+
+      case 'pong':
+        // RTT log optional
+        break;
+
+      case 'error':
+        this.log('error', `Server error: ${msg.message}`);
+        break;
+    }
+  }
+
+  // ── Audio Capture ────────────────────────────
+  async startCapture() {
+    if (this.isCapturing || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.isCapturing = true;
+
+    try {
+      if (!this.audioCtx) {
+        this.audioCtx = new (window.AudioContext || window.webkitAudioContext)({
+          sampleRate: this.sessionConfig.sample_rate || 16000,
+          latencyHint: 'interactive',
+        });
+      }
+      if (this.audioCtx.state === 'suspended') await this.audioCtx.resume();
+
+      this.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          sampleRate: this.sessionConfig.sample_rate || 16000,
+        }
+      });
+
+      const source = this.audioCtx.createMediaStreamSource(this.micStream);
+
+      // Analyser for visualizer
+      this.analyser = this.audioCtx.createAnalyser();
+      this.analyser.fftSize = 256;
+      source.connect(this.analyser);
+
+      // ScriptProcessor for raw PCM (legacy but universally supported)
+      // For production: replace with AudioWorklet
+      const bufSize = 1024; // ✅ valid + low latency
+      this.processor = this.audioCtx.createScriptProcessor(bufSize, 1, 1);
+
+      source.connect(this.processor);
+      this.processor.connect(this.audioCtx.destination);
+
+      this.processor.onaudioprocess = (e) => {
+        if (!this.isCapturing) return;
+        const float32 = e.inputBuffer.getChannelData(0);
+        const pcm16   = this._float32ToPCM16(float32);
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(pcm16.buffer);
+        }
+      };
+
+      const micBtn = this.$('btn-mic');
+      micBtn.textContent = '🔴 Recording…';
+      micBtn.classList.add('active');
+      this.setStatus('speaking', 'LISTENING');
+      this.log('info', 'Mic open — sending audio');
+      this._drawVisualizer();
+
+    } catch (err) {
+      this.log('error', `Mic error: ${err.message}`);
+      this.isCapturing = false;
+    }
+  }
+
+  stopCapture() {
+    if (!this.isCapturing) return;
+    this.isCapturing = false;
+
+    this.processor?.disconnect();
+    this.processor = null;
+    this.micStream?.getTracks().forEach(t => t.stop());
+    this.micStream = null;
+
+    const micBtn = this.$('btn-mic');
+    micBtn.textContent = 'Hold to Talk';
+    micBtn.classList.remove('active');
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.setStatus('connected', 'CONNECTED');
+    }
+    this.log('info', 'Mic closed');
+    this._clearVisualizer();
+  }
+
+  _float32ToPCM16(float32Array) {
+    const pcm = new Int16Array(float32Array.length);
+    for (let i = 0; i < float32Array.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32Array[i]));
+      pcm[i] = s < 0 ? s * 32768 : s * 32767;
+    }
+    return pcm;
+  }
+
+  // ── TTS Playback (MP3 via edge-tts) ──────────
+  _initPlayback() {
+    this.playbackCtx = new (window.AudioContext || window.webkitAudioContext)({
+      latencyHint: 'interactive',
+    });
+  }
+
+  _handleTTSAudio(arrayBuffer) {
+    // Accumulate MP3 chunks — decode and play on tts_end
+    if (this.aiInterrupted) return;
+    this.ttsChunks.push(arrayBuffer);
+  }
+
+  _flushTTSChunk() {
+    // Merge all chunks and decode the full MP3
+    if (this.ttsChunks.length === 0) return;
+    const total  = this.ttsChunks.reduce((a, b) => a + b.byteLength, 0);
+    const merged = new Uint8Array(total);
+    let offset   = 0;
+    for (const chunk of this.ttsChunks) {
+      merged.set(new Uint8Array(chunk), offset);
+      offset += chunk.byteLength;
+    }
+    this.ttsChunks = [];
+    if (!this.aiInterrupted) {
+      this._scheduleTTSPlay(merged.buffer);
+    }
+  }
+
+  _scheduleTTSPlay(mp3Buffer) {
+    if (!this.playbackCtx || this.aiInterrupted) return;
+    // Browser decodes MP3 natively via decodeAudioData
+    this.playbackCtx.decodeAudioData(
+      mp3Buffer,
+      (audioBuffer) => {
+        this.playQueue.push(audioBuffer);
+        if (!this.isPlaying) this._drainQueue();
+      },
+      (err) => { console.error('Audio decode error:', err); }
+    );
+  }
+
+  _drainQueue() {
+    if (this.playQueue.length === 0 || this.aiInterrupted) {
+      this.isPlaying = false;
+      return;
+    }
+    this.isPlaying = true;
+    const buf = this.playQueue.shift();
+    const src = this.playbackCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.playbackCtx.destination);
+    src.start();
+    src.onended = () => this._drainQueue();
+  }
+
+  _stopPlayback() {
+    this.playQueue = [];
+    this.isPlaying = false;
+    // AudioContext destination will stop naturally
+  }
+
+  sendInterrupt() {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'interrupt' }));
+    }
+  }
+
+  // ── UI Helpers ───────────────────────────────
+  _addUserMsg(text) {
+    this.emptyState.style.display = 'none';
+    const el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = `<div class="msg-label">YOU</div><div class="msg-text">${this._esc(text)}</div>`;
+    this.conversation.appendChild(el);
+    this.conversation.scrollTop = this.conversation.scrollHeight;
+    return el;
+  }
+
+  _addAIMsg(text = '', streaming = false) {
+    this.emptyState.style.display = 'none';
+    const el = document.createElement('div');
+    el.className = 'msg ai' + (streaming ? ' streaming' : '');
+    el.innerHTML = `<div class="msg-label">VOICE AI</div><div class="msg-text">${this._esc(text)}</div>`;
+    this.conversation.appendChild(el);
+    this.conversation.scrollTop = this.conversation.scrollHeight;
+    return el;
+  }
+
+  appendAIText(text) {
+    if (!this.aiMsgEl) this.aiMsgEl = this._addAIMsg('', true);
+    const textEl = this.aiMsgEl.querySelector('.msg-text');
+    textEl.textContent += text;
+    this.conversation.scrollTop = this.conversation.scrollHeight;
+  }
+
+  _esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  setStatus(state, label) {
+    const dot = this.$('status-dot');
+    dot.className = 'status-dot';
+    if (state === 'connected')    dot.classList.add('connected');
+    if (state === 'speaking')     dot.classList.add('speaking');
+    if (state === 'ai-thinking')  dot.classList.add('ai-thinking');
+    if (state === 'error')        dot.classList.add('error');
+    this.$('status-text').textContent = label;
+  }
+
+  log(level, msg) {
+    const el = document.createElement('div');
+    el.className = `log-entry ${level}`;
+    const ts = new Date().toTimeString().slice(0,8);
+    el.textContent = `${ts} ${msg}`;
+    this.logFeed.appendChild(el);
+    this.logFeed.scrollTop = this.logFeed.scrollHeight;
+    // Keep last 200 entries
+    while (this.logFeed.children.length > 200) {
+      this.logFeed.removeChild(this.logFeed.firstChild);
+    }
+  }
+
+  _showInterrupt(show) {
+    const btn = this.$('btn-interrupt');
+    btn.classList.toggle('visible', show);
+  }
+
+  _stageActive(id) {
+    const el = this.$(`stage-${id}`);
+    el.classList.remove('done');
+    el.classList.add('active');
+    this.stageTimers[id] = performance.now();
+  }
+
+  _stageDone(id, label) {
+    const el = this.$(`stage-${id}`);
+    el.classList.remove('active');
+    el.classList.add('done');
+    if (label) this.$(`time-${id}`).textContent = label;
+  }
+
+  _allStagesDone() {
+    ['vad','stt','rag','llm','tts'].forEach(id => this._stageDone(id));
+  }
+
+  // ── VU Meter ──────────────────────────────────
+  _buildVU() {
+    const meter = this.$('vu-meter');
+    for (let i = 0; i < 20; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'vu-bar';
+      bar.id = `vu-${i}`;
+      meter.appendChild(bar);
+    }
+  }
+
+  _updateVU(level) {  // level 0-1
+    const bars = 20;
+    for (let i = 0; i < bars; i++) {
+      const bar = document.getElementById(`vu-${i}`);
+      const threshold = i / bars;
+      const active = level > threshold;
+      const h = active ? 4 + (i / bars) * 20 : 2;
+      bar.style.height = h + 'px';
+      if (active) {
+        const g = i < 14 ? 212 : i < 18 ? 170 : 68;
+        bar.style.background = `rgb(0,${g},${i<14?170:i<18?0:102})`;
+      } else {
+        bar.style.background = 'var(--border)';
+      }
+    }
+  }
+
+  // ── Waveform Visualizer ───────────────────────
+  _initVisualizer() {
+    this.canvas = this.$('visualizer');
+    this.ctx2d  = this.canvas.getContext('2d');
+    this.canvas.width  = this.canvas.offsetWidth  || 240;
+    this.canvas.height = 60;
+  }
+
+  _drawVisualizer() {
+    if (!this.isCapturing || !this.analyser) return;
+
+    const bufLen = this.analyser.fftSize;
+    const data   = new Uint8Array(bufLen);
+    this.analyser.getByteTimeDomainData(data);
+
+    const ctx = this.ctx2d;
+    const W = this.canvas.width, H = this.canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Background
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+
+    // Waveform
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#00d4aa';
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = '#00d4aa';
+    ctx.beginPath();
+
+    const sliceW = W / bufLen;
+    let x = 0;
+    for (let i = 0; i < bufLen; i++) {
+      const v = data[i] / 128.0;
+      const y = (v * H) / 2;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      x += sliceW;
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // RMS for VU
+    let sum = 0;
+    for (let i = 0; i < bufLen; i++) sum += ((data[i]-128)/128)**2;
+    const rms = Math.sqrt(sum / bufLen);
+    this._updateVU(Math.min(rms * 4, 1));
+
+    requestAnimationFrame(() => this._drawVisualizer());
+  }
+
+  _clearVisualizer() {
+    const ctx = this.ctx2d;
+    const W = this.canvas.width, H = this.canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(0, 0, W, H);
+    // Draw flat line
+    ctx.strokeStyle = '#1e1e2e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H/2); ctx.lineTo(W, H/2);
+    ctx.stroke();
+    this._updateVU(0);
+  }
+
+  // ── Ping ─────────────────────────────────────
+  _startPing() {
+    setInterval(() => {
+      if (this.ws?.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+      }
+    }, 15000);
+  }
+}
+
+// ── Init ──────────────────────────────────────
+const client = new VoiceClient();
+client._clearVisualizer();
+</script>
+</body>
+</html>

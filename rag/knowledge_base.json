@@ -1,0 +1,18 @@
+[
+  {
+    "title": "Company Overview",
+    "text": "Acme Corp was founded in 2010 and specializes in cloud infrastructure software.\n\nOur flagship product, AcmeCloud, helps enterprises migrate workloads to the cloud with zero downtime.\n\nWe have offices in San Francisco, New York, London, and Singapore.\n\nAcme Corp employs over 1,200 people worldwide and serves Fortune 500 clients."
+  },
+  {
+    "title": "Product: AcmeCloud",
+    "text": "AcmeCloud is a cloud migration and orchestration platform.\n\nKey features include automated workload assessment, live migration with zero downtime, cost optimization recommendations, and multi-cloud support (AWS, Azure, GCP).\n\nPricing starts at $500/month for the Starter plan, $2,000/month for Professional, and custom pricing for Enterprise.\n\nAcmeCloud supports Kubernetes, Docker, and bare-metal workloads."
+  },
+  {
+    "title": "Support Policy",
+    "text": "Acme Corp offers 24/7 support for Enterprise customers.\n\nProfessional plan customers receive support Monday through Friday, 9am to 6pm Pacific Time.\n\nStarter plan customers have access to our community forum and documentation portal.\n\nCritical severity issues are responded to within 1 hour for Enterprise, 4 hours for Professional."
+  },
+  {
+    "title": "Security & Compliance",
+    "text": "AcmeCloud is SOC 2 Type II certified and GDPR compliant.\n\nAll data is encrypted at rest using AES-256 and in transit using TLS 1.3.\n\nWe offer private deployment options for customers in regulated industries such as healthcare and finance.\n\nAcme Corp undergoes annual third-party penetration testing."
+  }
+]

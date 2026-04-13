@@ -168,9 +168,16 @@ async def run_pipeline(session: Session, audio_bytes: bytes):
     try:
         # Stage 1: STT
         transcript = await transcribe(audio_bytes)
-        if not transcript or session.interrupted:
+        transcript = (transcript or "").strip()
+        if session.interrupted:
             return
-
+        if not transcript:
+            log.warning("Empty transcript, skipping")
+            return
+        if len(transcript) < 2 and transcript.lower() not in {"hi", "ok", "go", "no"}:
+            log.warning("Too short/noise transcript: %r", transcript)
+            return
+        log.info("Valid transcript: %s", transcript)
         await send_json(session.ws, {"type": "transcript", "text": transcript})
 
         # Stage 2: LLM token stream
